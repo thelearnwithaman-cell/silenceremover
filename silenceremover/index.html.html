@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Silence Remover</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=SF+Pro+Display:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --mac-bg: #1e1e1e;
+    --mac-sidebar: #252525;
+    --mac-panel: #2d2d2d;
+    --mac-panel-border: rgba(255,255,255,0.08);
+    --mac-panel-hover: #343434;
+    --mac-text: #f0f0f0;
+    --mac-text-secondary: #888;
+    --mac-text-tertiary: #555;
+    --mac-accent: #007AFF;
+    --mac-accent-hover: #0066dd;
+    --mac-green: #34c759;
+    --mac-red: #ff3b30;
+    --mac-yellow: #ffcc00;
+    --mac-teal: #32ade6;
+    --mac-divider: rgba(255,255,255,0.07);
+    --mac-input-bg: rgba(255,255,255,0.06);
+    --mac-input-border: rgba(255,255,255,0.12);
+    --mac-radius: 12px;
+    --mac-radius-sm: 8px;
+    --mac-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    --mac-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", sans-serif;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--mac-bg);
+    color: var(--mac-text);
+    font-family: var(--mac-font);
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Window Chrome ── */
+  .window {
+    max-width: 680px;
+    margin: 28px auto;
+    background: var(--mac-sidebar);
+    border-radius: 14px;
+    box-shadow: var(--mac-shadow), 0 0 0 0.5px rgba(255,255,255,0.1) inset;
+    overflow: hidden;
+  }
+
+  .titlebar {
+    height: 44px;
+    background: rgba(60,60,60,0.6);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 8px;
+    border-bottom: 0.5px solid var(--mac-divider);
+    user-select: none;
+  }
+  .traffic { width: 12px; height: 12px; border-radius: 50%; cursor: pointer; flex-shrink: 0; }
+  .traffic.close  { background: #ff5f57; box-shadow: 0 0 0 0.5px #e0443e; }
+  .traffic.min    { background: #ffbd2e; box-shadow: 0 0 0 0.5px #dea123; }
+  .traffic.max    { background: #28ca41; box-shadow: 0 0 0 0.5px #1aab29; }
+  .titlebar-title {
+    flex: 1; text-align: center;
+    font-size: 13px; font-weight: 500;
+    color: rgba(255,255,255,0.6);
+    letter-spacing: -0.01em;
+  }
+  .titlebar-icon { font-size: 14px; color: var(--mac-text-secondary); }
+
+  /* ── Content ── */
+  .content { padding: 20px 24px 28px; }
+
+  /* ── Drop Zone ── */
+  .drop-zone {
+    border: 1.5px dashed rgba(255,255,255,0.15);
+    border-radius: var(--mac-radius);
+    padding: 36px 24px;
+    text-align: center;
+    cursor: pointer;
+    background: var(--mac-input-bg);
+    transition: border-color 0.15s, background 0.15s;
+    position: relative;
+  }
+  .drop-zone:hover, .drop-zone.drag {
+    border-color: var(--mac-accent);
+    background: rgba(0,122,255,0.06);
+  }
+  .drop-zone .dz-icon {
+    font-size: 32px;
+    color: var(--mac-text-tertiary);
+    margin-bottom: 10px;
+    display: block;
+    transition: color 0.15s;
+  }
+  .drop-zone:hover .dz-icon { color: var(--mac-accent); }
+  .drop-zone h3 { font-size: 14px; font-weight: 500; color: var(--mac-text); margin-bottom: 5px; }
+  .drop-zone p  { font-size: 12px; color: var(--mac-text-secondary); }
+  #file-input { display: none; }
+
+  /* ── File Info ── */
+  .file-info {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--mac-input-bg);
+    border: 0.5px solid var(--mac-input-border);
+    border-radius: var(--mac-radius-sm);
+    padding: 10px 14px;
+    margin-top: 14px;
+  }
+  .file-info .fi-icon { font-size: 22px; color: var(--mac-accent); }
+  .fi-name { font-size: 13px; font-weight: 500; color: var(--mac-text); }
+  .fi-meta { font-size: 11px; color: var(--mac-text-secondary); margin-top: 2px; }
+
+  /* ── Waveform ── */
+  .wave-wrap { margin-top: 16px; }
+  .section-label {
+    font-size: 11px; font-weight: 600; letter-spacing: 0.06em;
+    color: var(--mac-text-secondary); text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  canvas {
+    display: block; width: 100%; height: 64px;
+    border-radius: var(--mac-radius-sm);
+    background: rgba(0,0,0,0.25);
+    border: 0.5px solid var(--mac-input-border);
+  }
+
+  /* ── Controls Grid ── */
+  .controls-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+  .ctrl-card {
+    background: var(--mac-panel);
+    border: 0.5px solid var(--mac-panel-border);
+    border-radius: var(--mac-radius-sm);
+    padding: 12px 14px;
+  }
+  .ctrl-label { font-size: 11px; color: var(--mac-text-secondary); font-weight: 500; letter-spacing: 0.02em; }
+  .ctrl-val { font-size: 20px; font-weight: 300; color: var(--mac-text); margin: 4px 0 10px; letter-spacing: -0.02em; }
+  
+  input[type="range"] {
+    -webkit-appearance: none; width: 100%; height: 4px;
+    background: rgba(255,255,255,0.1); border-radius: 2px; outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px;
+    background: white; border-radius: 50%;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; }
+  .range-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--mac-text-tertiary); margin-top: 5px; }
+
+  /* ── Target Card ── */
+  .target-card {
+    background: var(--mac-panel);
+    border: 0.5px solid var(--mac-panel-border);
+    border-radius: var(--mac-radius-sm);
+    padding: 14px 16px;
+    margin-top: 10px;
+  }
+  .target-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+    padding: 3px 9px; border-radius: 100px;
+    background: rgba(0,122,255,0.15); color: var(--mac-accent);
+    margin-bottom: 10px;
+  }
+  .mode-btns { display: flex; gap: 2px; background: rgba(0,0,0,0.3); border-radius: 8px; padding: 3px; margin-bottom: 12px; }
+  .mode-btn {
+    flex: 1; padding: 6px 10px; font-size: 12px; font-weight: 500;
+    border-radius: 6px; border: none;
+    background: transparent; color: var(--mac-text-secondary);
+    cursor: pointer; transition: all 0.15s; text-align: center; font-family: var(--mac-font);
+  }
+  .mode-btn.active { background: rgba(255,255,255,0.12); color: var(--mac-text); box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
+  .mode-btn:hover:not(.active) { color: var(--mac-text); }
+
+  .target-input-row { display: flex; align-items: center; gap: 8px; }
+  .target-input-row input[type="number"] {
+    width: 68px; padding: 6px 10px;
+    font-size: 15px; font-weight: 400;
+    border: 0.5px solid var(--mac-input-border);
+    border-radius: var(--mac-radius-sm);
+    background: var(--mac-input-bg); color: var(--mac-text);
+    text-align: center; font-family: var(--mac-font);
+    outline: none; transition: border-color 0.15s;
+  }
+  .target-input-row input[type="number"]:focus { border-color: var(--mac-accent); }
+  .target-hint { font-size: 11px; color: var(--mac-text-secondary); line-height: 1.6; margin-top: 8px; }
+
+  /* ── Buttons ── */
+  .btn-process {
+    width: 100%; margin-top: 14px;
+    padding: 10px 16px; font-size: 14px; font-weight: 500;
+    background: var(--mac-accent); color: #fff;
+    border: none; border-radius: var(--mac-radius-sm);
+    cursor: pointer; font-family: var(--mac-font);
+    transition: background 0.15s, transform 0.1s;
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    box-shadow: 0 1px 0 rgba(255,255,255,0.15) inset, 0 2px 8px rgba(0,122,255,0.3);
+  }
+  .btn-process:hover { background: var(--mac-accent-hover); }
+  .btn-process:active { transform: scale(0.985); }
+  .btn-process:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+
+  .btn-dl {
+    width: 100%; margin-top: 10px;
+    padding: 9px 16px; font-size: 13px; font-weight: 500;
+    background: rgba(52,199,89,0.12); color: var(--mac-green);
+    border: 0.5px solid rgba(52,199,89,0.3);
+    border-radius: var(--mac-radius-sm);
+    cursor: pointer; font-family: var(--mac-font);
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    transition: background 0.15s;
+  }
+  .btn-dl:hover { background: rgba(52,199,89,0.2); }
+  .btn-dl:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  /* ── Progress ── */
+  .progress-bar-wrap {
+    margin-top: 12px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 100px; height: 4px; overflow: hidden;
+  }
+  .progress-bar {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--mac-accent), var(--mac-teal));
+    border-radius: 100px; transition: width 0.12s;
+  }
+  .status-msg { font-size: 12px; color: var(--mac-text-secondary); text-align: center; margin-top: 8px; min-height: 17px; }
+
+  /* ── Stats ── */
+  .stats-row { display: flex; gap: 8px; margin-top: 12px; }
+  .stat {
+    flex: 1; background: var(--mac-panel);
+    border: 0.5px solid var(--mac-panel-border);
+    border-radius: var(--mac-radius-sm);
+    padding: 12px 8px; text-align: center;
+  }
+  .stat-val { font-size: 18px; font-weight: 300; color: var(--mac-text); letter-spacing: -0.02em; }
+  .stat-lbl { font-size: 10px; color: var(--mac-text-secondary); margin-top: 3px; }
+
+  .hidden { display: none !important; }
+  .divider { height: 0.5px; background: var(--mac-divider); margin: 14px 0; }
+</style>
+</head>
+<body>
+
+<div class="window">
+  <!-- Title Bar -->
+  <div class="titlebar">
+    <div class="traffic close"></div>
+    <div class="traffic min"></div>
+    <div class="traffic max"></div>
+    <div class="titlebar-title"><i class="ti ti-wave-sine titlebar-icon"></i> &nbsp;Silence Remover</div>
+    <div style="width:52px"></div>
+  </div>
+
+  <div class="content">
+
+    <!-- Drop Zone -->
+    <div class="drop-zone" id="drop-zone">
+      <i class="ti ti-microphone dz-icon"></i>
+      <h3>Drop your podcast audio here</h3>
+      <p>MP3 · WAV · M4A · OGG &nbsp;·&nbsp; Processed entirely in your browser</p>
+      <input type="file" id="file-input" accept="audio/*">
+    </div>
+
+    <!-- File Info -->
+    <div id="file-info-row" class="hidden">
+      <div class="file-info">
+        <i class="ti ti-file-music fi-icon"></i>
+        <div>
+          <div class="fi-name" id="fname">—</div>
+          <div class="fi-meta" id="fmeta">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Waveform -->
+    <div class="wave-wrap hidden" id="waveform-section">
+      <div class="section-label" style="margin-top:16px">Original Waveform</div>
+      <canvas id="wave-canvas" height="64"></canvas>
+    </div>
+
+    <div class="divider" style="margin-top:18px"></div>
+
+    <!-- Controls -->
+    <div class="section-label">Settings</div>
+    <div class="controls-grid">
+      <div class="ctrl-card">
+        <div class="ctrl-label">Silence Threshold</div>
+        <div class="ctrl-val" id="thresh-val">-40 dB</div>
+        <input type="range" min="-60" max="-10" step="1" value="-40" id="thresh-slider">
+        <div class="range-labels"><span>quiet</span><span>loud</span></div>
+      </div>
+      <div class="ctrl-card">
+        <div class="ctrl-label">Min Silence Duration</div>
+        <div class="ctrl-val" id="dur-val">0.3 s</div>
+        <input type="range" min="0.1" max="2" step="0.1" value="0.3" id="dur-slider">
+        <div class="range-labels"><span>0.1s</span><span>2.0s</span></div>
+      </div>
+      <div class="ctrl-card">
+        <div class="ctrl-label">Padding to Keep</div>
+        <div class="ctrl-val" id="pad-val">0.05 s</div>
+        <input type="range" min="0" max="0.5" step="0.01" value="0.05" id="pad-slider">
+        <div class="range-labels"><span>none</span><span>0.5s</span></div>
+      </div>
+      <div class="ctrl-card">
+        <div class="ctrl-label">Output Format</div>
+        <div class="ctrl-val" style="font-size:17px">WAV</div>
+        <div style="font-size:11px;color:var(--mac-text-secondary)">High quality, universally compatible</div>
+      </div>
+    </div>
+
+    <!-- Target Card -->
+    <div class="target-card">
+      <div class="target-badge"><i class="ti ti-clock" style="font-size:10px"></i> Target Length</div>
+      <div class="mode-btns">
+        <button class="mode-btn active" id="mode-trim" onclick="setMode('trim')">Trim to Target</button>
+        <button class="mode-btn" id="mode-all" onclick="setMode('all')">Remove All Silence</button>
+      </div>
+      <div id="trim-options">
+        <div class="target-input-row">
+          <input type="number" id="target-min" min="0" max="9999" value="" placeholder="—">
+          <span style="font-size:12px;color:var(--mac-text-secondary)">min</span>
+          <input type="number" id="target-sec" min="0" max="59" value="" placeholder="—">
+          <span style="font-size:12px;color:var(--mac-text-secondary)">sec</span>
+        </div>
+        <div class="target-hint">Set a target duration. The tool removes the least silence needed to hit your goal. Leave blank to remove all qualifying silence.</div>
+      </div>
+      <div id="all-options" style="display:none">
+        <div class="target-hint">Every detected silent gap is removed entirely — padding is zeroed and all silence above the threshold is cut, giving you the shortest possible output.</div>
+      </div>
+    </div>
+
+    <!-- Process Button -->
+    <button class="btn-process" id="btn-process" disabled>
+      <i class="ti ti-scissors"></i> Remove Silences
+    </button>
+
+    <!-- Progress -->
+    <div class="progress-bar-wrap hidden" id="prog-wrap">
+      <div class="progress-bar" id="prog-bar"></div>
+    </div>
+    <div class="status-msg" id="status-msg"></div>
+
+    <!-- Results -->
+    <div id="results-section" class="hidden">
+      <div class="divider"></div>
+      <div class="section-label">Results</div>
+      <div class="stats-row">
+        <div class="stat"><div class="stat-val" id="stat-orig">—</div><div class="stat-lbl">Original</div></div>
+        <div class="stat"><div class="stat-val" id="stat-new">—</div><div class="stat-lbl">Cleaned</div></div>
+        <div class="stat"><div class="stat-val" id="stat-saved">—</div><div class="stat-lbl">Saved</div></div>
+        <div class="stat"><div class="stat-val" id="stat-cuts">—</div><div class="stat-lbl">Gaps Cut</div></div>
+      </div>
+      <button class="btn-dl" id="btn-dl" disabled>
+        <i class="ti ti-download"></i> Download Cleaned Audio
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const dropZone   = document.getElementById('drop-zone');
+const fileInput  = document.getElementById('file-input');
+const btnProcess = document.getElementById('btn-process');
+const btnDl      = document.getElementById('btn-dl');
+const threshSlider = document.getElementById('thresh-slider');
+const durSlider    = document.getElementById('dur-slider');
+const padSlider    = document.getElementById('pad-slider');
+const threshVal    = document.getElementById('thresh-val');
+const durVal       = document.getElementById('dur-val');
+const padVal       = document.getElementById('pad-val');
+const progBar   = document.getElementById('prog-bar');
+const progWrap  = document.getElementById('prog-wrap');
+const statusMsg = document.getElementById('status-msg');
+const waveCanvas = document.getElementById('wave-canvas');
+const ctx2d      = waveCanvas.getContext('2d');
+
+let audioBuffer = null;
+let outputBlob  = null;
+let audioCtx    = null;
+
+threshSlider.oninput = () => { threshVal.textContent = threshSlider.value + ' dB'; };
+durSlider.oninput    = () => { durVal.textContent = parseFloat(durSlider.value).toFixed(1) + ' s'; };
+padSlider.oninput    = () => { padVal.textContent = parseFloat(padSlider.value).toFixed(2) + ' s'; };
+
+let currentMode = 'trim';
+
+function setMode(mode) {
+  currentMode = mode;
+  document.getElementById('mode-trim').classList.toggle('active', mode === 'trim');
+  document.getElementById('mode-all').classList.toggle('active', mode === 'all');
+  document.getElementById('trim-options').style.display = mode === 'trim' ? 'block' : 'none';
+  document.getElementById('all-options').style.display  = mode === 'all'  ? 'block' : 'none';
+}
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag'); handleFile(e.dataTransfer.files[0]); });
+fileInput.addEventListener('change', () => fileInput.files[0] && handleFile(fileInput.files[0]));
+
+function fmtTime(s) {
+  const m = Math.floor(s / 60), sec = Math.round(s % 60);
+  return m > 0 ? m + 'm ' + sec + 's' : sec + 's';
+}
+function fmtSize(bytes) {
+  return bytes > 1048576 ? (bytes/1048576).toFixed(1) + ' MB' : Math.round(bytes/1024) + ' KB';
+}
+
+async function handleFile(file) {
+  if (!file || !file.type.startsWith('audio/')) { statusMsg.textContent = 'Please upload a valid audio file.'; return; }
+  statusMsg.textContent = 'Decoding audio…';
+  progWrap.classList.remove('hidden');
+  progBar.style.width = '10%';
+  document.getElementById('file-info-row').classList.remove('hidden');
+  document.getElementById('fname').textContent = file.name;
+  document.getElementById('fmeta').textContent = fmtSize(file.size);
+
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+  const arrayBuf = await file.arrayBuffer();
+  progBar.style.width = '30%';
+  try {
+    audioBuffer = await audioCtx.decodeAudioData(arrayBuf);
+  } catch(e) {
+    statusMsg.textContent = 'Could not decode audio. Try WAV or MP3.';
+    progWrap.classList.add('hidden');
+    return;
+  }
+  progBar.style.width = '60%';
+  document.getElementById('fmeta').textContent =
+    fmtSize(file.size) + ' · ' + fmtTime(audioBuffer.duration) + ' · ' + audioBuffer.sampleRate + ' Hz';
+  drawWaveform(audioBuffer);
+  progBar.style.width = '100%';
+  setTimeout(() => { progWrap.classList.add('hidden'); progBar.style.width = '0%'; }, 400);
+  statusMsg.textContent = 'Ready — adjust settings and click "Remove Silences"';
+  document.getElementById('waveform-section').classList.remove('hidden');
+  btnProcess.disabled = false;
+  outputBlob = null;
+  btnDl.disabled = true;
+  document.getElementById('results-section').classList.add('hidden');
+}
+
+function drawWaveform(buf) {
+  const data = buf.getChannelData(0);
+  const dpr  = devicePixelRatio || 1;
+  const W = (waveCanvas.offsetWidth || 600) * dpr;
+  const H = 64 * dpr;
+  waveCanvas.width = W; waveCanvas.height = H;
+  ctx2d.clearRect(0,0,W,H);
+  const step = Math.ceil(data.length / W);
+  const mid  = H / 2;
+  ctx2d.strokeStyle = '#007AFF';
+  ctx2d.lineWidth = 1;
+  ctx2d.beginPath();
+  for (let i = 0; i < W; i++) {
+    let mn = 1, mx = -1;
+    for (let j = 0; j < step; j++) {
+      const v = data[i * step + j] || 0;
+      if (v < mn) mn = v; if (v > mx) mx = v;
+    }
+    ctx2d.moveTo(i, mid + mn * mid * 0.9);
+    ctx2d.lineTo(i, mid + mx * mid * 0.9);
+  }
+  ctx2d.stroke();
+}
+
+btnProcess.addEventListener('click', async () => {
+  if (!audioBuffer) return;
+  btnProcess.disabled = true;
+  outputBlob = null;
+  btnDl.disabled = true;
+  document.getElementById('results-section').classList.add('hidden');
+  progWrap.classList.remove('hidden');
+  progBar.style.width = '5%';
+  statusMsg.textContent = 'Analyzing silence…';
+
+  const threshDB  = parseFloat(threshSlider.value);
+  const minSilDur = parseFloat(durSlider.value);
+  const padding   = currentMode === 'all' ? 0 : parseFloat(padSlider.value);
+  const sr        = audioBuffer.sampleRate;
+  const threshLin = Math.pow(10, threshDB / 20);
+
+  let targetSec = null;
+  if (currentMode === 'trim') {
+    const tMin = parseInt(document.getElementById('target-min').value) || 0;
+    const tSec = parseInt(document.getElementById('target-sec').value) || 0;
+    const total = tMin * 60 + tSec;
+    if (total > 0) targetSec = total;
+  }
+
+  await new Promise(r => setTimeout(r, 10));
+
+  const numCh = audioBuffer.numberOfChannels;
+  const channels = [];
+  for (let c = 0; c < numCh; c++) channels.push(audioBuffer.getChannelData(c));
+  const totalSamples = audioBuffer.length;
+
+  const frameSize = Math.floor(sr * 0.02);
+  const isSilent  = new Uint8Array(Math.ceil(totalSamples / frameSize));
+  for (let f = 0; f < isSilent.length; f++) {
+    const start = f * frameSize;
+    const end   = Math.min(start + frameSize, totalSamples);
+    let rms = 0;
+    for (let c = 0; c < numCh; c++)
+      for (let i = start; i < end; i++) rms += channels[c][i] ** 2;
+    rms = Math.sqrt(rms / ((end - start) * numCh));
+    isSilent[f] = rms < threshLin ? 1 : 0;
+  }
+  progBar.style.width = '40%';
+  statusMsg.textContent = 'Finding gaps…';
+  await new Promise(r => setTimeout(r, 10));
+
+  const minFrames = Math.ceil(minSilDur * sr / frameSize);
+  const padFrames = Math.ceil(padding * sr / frameSize);
+
+  const silentRegions = [];
+  let silStart = -1;
+  for (let f = 0; f <= isSilent.length; f++) {
+    if (f < isSilent.length && isSilent[f]) {
+      if (silStart < 0) silStart = f;
+    } else {
+      if (silStart >= 0) {
+        const silLen = f - silStart;
+        if (silLen >= minFrames) {
+          const cutStart = silStart + padFrames;
+          const cutEnd   = f - padFrames;
+          if (cutEnd > cutStart) silentRegions.push({ cutStart, cutEnd, frames: cutEnd - cutStart });
+        }
+        silStart = -1;
+      }
+    }
+  }
+
+  const keepFrames = new Uint8Array(isSilent.length).fill(1);
+
+  if (currentMode === 'all') {
+    for (const r of silentRegions)
+      for (let k = r.cutStart; k < r.cutEnd; k++) if (k < keepFrames.length) keepFrames[k] = 0;
+  } else if (targetSec !== null) {
+    const origDurFrames  = isSilent.length;
+    const targetFrames   = Math.ceil(targetSec * sr / frameSize);
+    const totalRemovable = silentRegions.reduce((a, r) => a + r.frames, 0);
+    const neededFrames   = origDurFrames - targetFrames;
+    if (neededFrames > 0 && totalRemovable > 0) {
+      const sorted = [...silentRegions].sort((a, b) => b.frames - a.frames);
+      let removed = 0;
+      for (const r of sorted) {
+        if (removed >= neededFrames) break;
+        const toRemove  = Math.min(r.frames, neededFrames - removed);
+        const actualEnd = r.cutStart + toRemove;
+        for (let k = r.cutStart; k < actualEnd; k++) if (k < keepFrames.length) keepFrames[k] = 0;
+        removed += toRemove;
+      }
+    }
+  } else {
+    for (const r of silentRegions)
+      for (let k = r.cutStart; k < r.cutEnd; k++) if (k < keepFrames.length) keepFrames[k] = 0;
+  }
+
+  progBar.style.width = '65%';
+  statusMsg.textContent = 'Stitching segments…';
+  await new Promise(r => setTimeout(r, 10));
+
+  const keepSampleRanges = [];
+  let inKeep = false, ks = 0;
+  for (let f = 0; f <= keepFrames.length; f++) {
+    const keep = f < keepFrames.length ? keepFrames[f] : 0;
+    if (keep && !inKeep)  { ks = f * frameSize; inKeep = true; }
+    else if (!keep && inKeep) { keepSampleRanges.push([ks, Math.min(f * frameSize, totalSamples)]); inKeep = false; }
+  }
+
+  const newLength = keepSampleRanges.reduce((a, [s, e]) => a + (e - s), 0);
+  const outBuf    = audioCtx.createBuffer(numCh, newLength || 1, sr);
+  let outPos = 0;
+  for (const [s, e] of keepSampleRanges) {
+    const len = e - s;
+    for (let c = 0; c < numCh; c++) outBuf.getChannelData(c).set(channels[c].subarray(s, e), outPos);
+    outPos += len;
+  }
+
+  progBar.style.width = '85%';
+  statusMsg.textContent = 'Encoding WAV…';
+  await new Promise(r => setTimeout(r, 10));
+
+  outputBlob = audioBufferToWav(outBuf);
+  progBar.style.width = '100%';
+
+  const origDur = audioBuffer.duration;
+  const newDur  = newLength / sr;
+  const saved   = origDur - newDur;
+  const gaps    = keepSampleRanges.length > 1 ? keepSampleRanges.length - 1 : 0;
+
+  document.getElementById('stat-orig').textContent  = fmtTime(origDur);
+  document.getElementById('stat-new').textContent   = fmtTime(newDur);
+  document.getElementById('stat-saved').textContent = fmtTime(Math.max(0, saved));
+  document.getElementById('stat-cuts').textContent  = gaps.toString();
+
+  setTimeout(() => {
+    progWrap.classList.add('hidden');
+    progBar.style.width = '0%';
+    statusMsg.textContent = 'Done! ' + gaps + ' silent gap(s) removed.';
+    document.getElementById('results-section').classList.remove('hidden');
+    btnDl.disabled = false;
+    btnProcess.disabled = false;
+  }, 300);
+});
+
+// ── FIXED DOWNLOAD ──
+btnDl.addEventListener('click', () => {
+  if (!outputBlob) return;
+  const url = URL.createObjectURL(outputBlob);
+  const a   = document.createElement('a');
+  a.href    = url;
+  const origName = document.getElementById('fname').textContent.replace(/\.[^.]+$/, '');
+  a.download = origName + '_no_silence.wav';
+  // Must be in DOM for Firefox & sandboxed contexts
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+});
+
+function audioBufferToWav(buffer) {
+  const numCh = buffer.numberOfChannels;
+  const sr    = buffer.sampleRate;
+  const len   = buffer.length;
+  const interleaved = new Float32Array(len * numCh);
+  for (let i = 0; i < len; i++)
+    for (let c = 0; c < numCh; c++) interleaved[i * numCh + c] = buffer.getChannelData(c)[i];
+  const pcm = new Int16Array(interleaved.length);
+  for (let i = 0; i < interleaved.length; i++) {
+    const s = Math.max(-1, Math.min(1, interleaved[i]));
+    pcm[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+  }
+  const wavBuf = new ArrayBuffer(44 + pcm.byteLength);
+  const view   = new DataView(wavBuf);
+  const wstr   = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  wstr(0, 'RIFF'); view.setUint32(4, 36 + pcm.byteLength, true);
+  wstr(8, 'WAVE'); wstr(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+  view.setUint16(22, numCh, true); view.setUint32(24, sr, true);
+  view.setUint32(28, sr * numCh * 2, true); view.setUint16(32, numCh * 2, true); view.setUint16(34, 16, true);
+  wstr(36, 'data'); view.setUint32(40, pcm.byteLength, true);
+  new Int16Array(wavBuf, 44).set(pcm);
+  return new Blob([wavBuf], { type: 'audio/wav' });
+}
+</script>
+</body>
+</html>
